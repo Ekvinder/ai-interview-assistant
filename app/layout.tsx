@@ -15,8 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MeetSpace",
-  description: "Your AI-powered interview platform",
+  title: "MeetSpace — Video Meetings & Collaborative Workspace",
+  description:
+    "Modern HD video conferencing, real-time collaborative whiteboard, screen annotations, breakout rooms, and AI interview preparation.",
 };
 
 export default function RootLayout({
@@ -29,10 +30,17 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground">
+      <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
         <TooltipProvider>
           {children}
-          <Toaster richColors position="top-right" />
+          <Toaster
+            theme="dark"
+            richColors
+            position="top-right"
+            toastOptions={{
+              className: "border border-border bg-popover text-popover-foreground shadow-xl",
+            }}
+          />
         </TooltipProvider>
       </body>
     </html>

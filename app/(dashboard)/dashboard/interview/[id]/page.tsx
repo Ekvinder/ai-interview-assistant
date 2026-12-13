@@ -14,15 +14,14 @@ import {
 } from '@livekit/components-react';
 import { ConnectionState, Track } from 'livekit-client';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Input } from '@/components/ui/input';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   Mic,
   MicOff,
-  Volume2,
   PhoneOff,
-  Wifi,
   WifiOff,
   Clock,
   Bot,
@@ -32,11 +31,10 @@ import {
   Users,
   AlertCircle,
   RefreshCw,
+  Send,
 } from 'lucide-react';
 import { getInterview, updateInterview, type Interview } from '@/lib/api';
 import type { GeminiSessionStatus, GeminiMessage } from '@/lib/gemini/session-store';
-
-// ─── Constants ────────────────────────────────────────────────────────────────
 
 const LIVEKIT_TOKEN_KEY = 'livekit_session_token';
 
@@ -46,65 +44,63 @@ interface StoredSession {
   interviewId: string;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
 function liveKitLabel(state: ConnectionState): string {
   switch (state) {
-    case ConnectionState.Connecting:   return 'Connecting…';
-    case ConnectionState.Connected:    return 'Connected';
-    case ConnectionState.Reconnecting: return 'Reconnecting…';
+    case ConnectionState.Connecting: return 'Connecting';
+    case ConnectionState.Connected: return 'Connected';
+    case ConnectionState.Reconnecting: return 'Reconnecting';
     case ConnectionState.Disconnected: return 'Disconnected';
-    default:                           return 'Unknown';
+    default: return 'Unknown';
   }
 }
 
-function liveKitBadgeClass(state: ConnectionState): string {
+function liveKitStatusKey(state: ConnectionState): string {
   switch (state) {
-    case ConnectionState.Connected:    return 'bg-emerald-500/10 text-emerald-500';
-    case ConnectionState.Reconnecting: return 'bg-yellow-500/10 text-yellow-500';
-    case ConnectionState.Disconnected: return 'bg-destructive/10 text-destructive';
-    default:                           return 'bg-muted text-muted-foreground';
+    case ConnectionState.Connected: return 'connected';
+    case ConnectionState.Reconnecting: return 'reconnecting';
+    case ConnectionState.Disconnected: return 'disconnected';
+    default: return 'pending';
   }
 }
 
 function geminiLabel(status: GeminiSessionStatus): string {
   switch (status) {
-    case 'connecting':   return 'Connecting…';
-    case 'connected':    return 'Connected';
-    case 'listening':    return 'Listening';
-    case 'thinking':     return 'Thinking…';
-    case 'speaking':     return 'Speaking…';
+    case 'connecting': return 'Connecting…';
+    case 'connected': return 'Connected';
+    case 'listening': return 'Listening';
+    case 'thinking': return 'Thinking…';
+    case 'speaking': return 'Speaking…';
     case 'disconnected': return 'Disconnected';
-    case 'error':        return 'AI Unavailable';
+    case 'error': return 'AI Unavailable';
   }
 }
 
-function geminiBadgeClass(status: GeminiSessionStatus): string {
+function geminiStatusKey(status: GeminiSessionStatus): string {
   switch (status) {
     case 'connected':
-    case 'listening':  return 'bg-blue-500/10 text-blue-500';
-    case 'speaking':   return 'bg-emerald-500/10 text-emerald-500';
+    case 'listening':
+      return 'active';
+    case 'speaking':
+      return 'connected';
     case 'thinking':
-    case 'connecting': return 'bg-yellow-500/10 text-yellow-500';
+    case 'connecting':
+      return 'pending';
     case 'error':
-    case 'disconnected': return 'bg-destructive/10 text-destructive';
+    case 'disconnected':
+      return 'error';
   }
 }
-
-// ─── Page root ────────────────────────────────────────────────────────────────
 
 export default function InterviewRoomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
 
-  const [interview, setInterview]       = useState<Interview | null>(null);
-  const [session, setSession]           = useState<StoredSession | null>(null);
+  const [interview, setInterview] = useState<Interview | null>(null);
+  const [session, setSession] = useState<StoredSession | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
-  // Idempotency guard — interview completion fires exactly once
   const completionFiredRef = useRef(false);
 
-  // Load interview metadata
   useEffect(() => {
     let cancelled = false;
     getInterview(id)
@@ -113,32 +109,29 @@ export default function InterviewRoomPage({ params }: { params: Promise<{ id: st
     return () => { cancelled = true; };
   }, [id]);
 
-  // Retrieve the LiveKit token placed by the waiting room
   useEffect(() => {
-    const restoreSession = () => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
       try {
         const raw = sessionStorage.getItem(LIVEKIT_TOKEN_KEY);
         if (!raw) {
           setSessionError('No session found. Please join from the waiting room.');
           return;
         }
-
         const parsed: StoredSession = JSON.parse(raw);
         if (parsed.interviewId !== id) {
           setSessionError('Session mismatch. Please rejoin.');
           return;
         }
-
         setSession(parsed);
       } catch {
         setSessionError('Failed to read session. Please rejoin from the waiting room.');
       }
-    };
-
-    restoreSession();
+    });
+    return () => { cancelled = true; };
   }, [id]);
 
-  /** Complete the interview — idempotent, called from every end path. */
   const completeInterview = useCallback(
     (options?: { keepalive?: boolean }) => {
       if (completionFiredRef.current) return;
@@ -146,7 +139,6 @@ export default function InterviewRoomPage({ params }: { params: Promise<{ id: st
 
       sessionStorage.removeItem(LIVEKIT_TOKEN_KEY);
 
-      // Close the Gemini session server-side (best-effort, keepalive for tab close)
       fetch(`/api/gemini/session/${id}`, {
         method: 'DELETE',
         keepalive: true,
@@ -170,19 +162,19 @@ export default function InterviewRoomPage({ params }: { params: Promise<{ id: st
     [id, router],
   );
 
-  // beforeunload — browser/tab close
   useEffect(() => {
     const h = () => completeInterview({ keepalive: true });
     window.addEventListener('beforeunload', h);
     return () => window.removeEventListener('beforeunload', h);
   }, [completeInterview]);
 
-  // ── Error / loading ───────────────────────────────────────────────────────
   if (sessionError) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center">
-        <WifiOff className="w-10 h-10 text-destructive opacity-60" />
-        <p className="text-destructive text-sm max-w-sm">{sessionError}</p>
+      <div className="flex h-[calc(100vh-4rem)] flex-col items-center justify-center gap-4 p-8 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full border border-destructive/30 bg-destructive/10 text-destructive">
+          <WifiOff className="h-6 w-6" />
+        </div>
+        <p className="max-w-sm text-sm text-destructive">{sessionError}</p>
         <Button variant="outline" onClick={() => router.push('/dashboard')}>
           Back to Dashboard
         </Button>
@@ -192,8 +184,8 @@ export default function InterviewRoomPage({ params }: { params: Promise<{ id: st
 
   if (!session) {
     return (
-      <div className="flex items-center justify-center h-full gap-3 text-muted-foreground">
-        <Loader2 className="w-6 h-6 animate-spin" />
+      <div className="flex h-[calc(100vh-4rem)] items-center justify-center gap-3 text-muted-foreground">
+        <Loader2 className="h-5 w-5 animate-spin text-primary" />
         <span className="text-sm">Preparing room…</span>
       </div>
     );
@@ -209,9 +201,11 @@ export default function InterviewRoomPage({ params }: { params: Promise<{ id: st
       onDisconnected={() => completeInterview()}
       onError={(err) => console.error('[LiveKit]', err)}
       style={{
-        display: 'flex', flexDirection: 'column',
-        height: '100%', overflow: 'hidden',
-        background: 'hsl(var(--background))',
+        display: 'flex',
+        flexDirection: 'column',
+        height: 'calc(100vh - 4rem)',
+        overflow: 'hidden',
+        background: 'var(--background)',
       }}
     >
       <RoomAudioRenderer />
@@ -224,8 +218,6 @@ export default function InterviewRoomPage({ params }: { params: Promise<{ id: st
   );
 }
 
-// ─── Inner content — runs inside LiveKitRoom context ─────────────────────────
-
 function RoomContent({
   interviewId,
   interview,
@@ -235,36 +227,29 @@ function RoomContent({
   interview: Interview | null;
   onEnd: () => void;
 }) {
-  const connState    = useConnectionState();
+  const connState = useConnectionState();
   const participants = useParticipants();
-  const { name: roomName }   = useRoomInfo();
+  const { name: roomName } = useRoomInfo();
   const { localParticipant } = useLocalParticipant();
   const { toggle: toggleMic, enabled: micEnabled } = useTrackToggle({
     source: Track.Source.Microphone,
   });
 
-  // ── Gemini state ─────────────────────────────────────────────────────────
   const [geminiStatus, setGeminiStatus] = useState<GeminiSessionStatus>('connecting');
-  const [geminiError,  setGeminiError]  = useState<string | null>(null);
-  const [transcript,   setTranscript]   = useState<GeminiMessage[]>([]);
+  const [geminiError, setGeminiError] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<GeminiMessage[]>([]);
+  const [messageInput, setMessageInput] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
 
-  /**
-   * Ref tracking whether the Gemini session has been started for this mount.
-   * Prevents duplicate sessions if connState briefly flickers.
-   */
   const geminiStartedRef = useRef(false);
-  /** Ref to the current EventSource so we can close it on cleanup. */
-  const evtSourceRef     = useRef<EventSource | null>(null);
+  const evtSourceRef = useRef<EventSource | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll transcript
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [transcript]);
 
-  // ── SSE subscriber ────────────────────────────────────────────────────────
   const openStream = useCallback(() => {
-    // Close any existing EventSource first (prevents duplicate listeners)
     if (evtSourceRef.current) {
       evtSourceRef.current.close();
       evtSourceRef.current = null;
@@ -279,7 +264,6 @@ function RoomContent({
 
         switch (payload.type) {
           case 'sync':
-            // Catchup: hydrate from server state
             setTranscript(payload.transcript ?? []);
             setGeminiStatus(payload.status ?? 'connecting');
             setGeminiError(null);
@@ -291,10 +275,7 @@ function RoomContent({
             break;
 
           case 'message':
-            // Full, completed message — add to transcript list
             setTranscript((prev) => {
-              // Avoid duplicates: if a matching chunk was streamed, replace the
-              // last partial entry with the complete one (same speaker, close timestamp)
               const entry: GeminiMessage = {
                 speaker: payload.speaker,
                 text: payload.text,
@@ -305,10 +286,6 @@ function RoomContent({
             break;
 
           case 'chunk':
-            // Streaming partial text — update the last AI entry in-place if pending,
-            // otherwise no-op (the 'message' event will add the completed version)
-            // We don't display chunks in the transcript list to avoid flicker —
-            // the completed 'message' event handles the final display.
             break;
 
           case 'error':
@@ -322,7 +299,7 @@ function RoomContent({
             break;
         }
       } catch {
-        // Malformed event — ignore
+        // Ignore malformed event
       }
     };
 
@@ -331,7 +308,6 @@ function RoomContent({
     };
   }, [interviewId]);
 
-  // ── Start Gemini after LiveKit connects — exactly once ───────────────────
   useEffect(() => {
     if (connState !== ConnectionState.Connected) return;
     if (geminiStartedRef.current) return;
@@ -346,10 +322,10 @@ function RoomContent({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            role:          interview?.role          ?? 'Software Engineer',
+            role: interview?.role ?? 'Software Engineer',
             interviewType: interview?.interviewType ?? 'technical',
-            difficulty:    interview?.difficulty    ?? 'medium',
-            experience:    interview?.experience    ?? '1-2 years',
+            difficulty: interview?.difficulty ?? 'medium',
+            experience: interview?.experience ?? '1-2 years',
           }),
         });
 
@@ -359,7 +335,6 @@ function RoomContent({
           throw new Error(data.message ?? 'Failed to start AI session');
         }
 
-        // Open the SSE stream to receive events
         openStream();
       } catch (err: unknown) {
         const error = err instanceof Error ? err : new Error('AI failed to start');
@@ -372,7 +347,6 @@ function RoomContent({
     start();
   }, [connState, interviewId, interview, openStream]);
 
-  // ── Cleanup SSE on unmount ────────────────────────────────────────────────
   useEffect(() => {
     return () => {
       evtSourceRef.current?.close();
@@ -380,9 +354,7 @@ function RoomContent({
     };
   }, []);
 
-  // ── Retry ────────────────────────────────────────────────────────────────
   const handleRetry = useCallback(async () => {
-    // Close existing stream and session
     evtSourceRef.current?.close();
     evtSourceRef.current = null;
     geminiStartedRef.current = false;
@@ -391,20 +363,18 @@ function RoomContent({
     setGeminiError(null);
     setTranscript([]);
 
-    // Delete the old server session first (in case it's in error state)
     await fetch(`/api/gemini/session/${interviewId}`, { method: 'DELETE' }).catch(() => {});
 
-    // Re-start
     geminiStartedRef.current = true;
     try {
       const res = await fetch(`/api/gemini/session/${interviewId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          role:          interview?.role          ?? 'Software Engineer',
+          role: interview?.role ?? 'Software Engineer',
           interviewType: interview?.interviewType ?? 'technical',
-          difficulty:    interview?.difficulty    ?? 'medium',
-          experience:    interview?.experience    ?? '1-2 years',
+          difficulty: interview?.difficulty ?? 'medium',
+          experience: interview?.experience ?? '1-2 years',
         }),
       });
       const data = await res.json();
@@ -417,6 +387,29 @@ function RoomContent({
     }
   }, [interviewId, interview, openStream]);
 
+  const handleSendText = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = messageInput.trim();
+    if (!text || sendingMsg) return;
+    setSendingMsg(true);
+    setMessageInput('');
+    try {
+      const res = await fetch(`/api/gemini/session/${interviewId}/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.message ?? 'Failed to send response');
+      }
+    } catch (err: unknown) {
+      setGeminiError(err instanceof Error ? err.message : 'Failed to send response');
+    } finally {
+      setSendingMsg(false);
+    }
+  };
+
   const title = interview
     ? `${interview.role} — ${interview.interviewType}`
     : 'Interview Room';
@@ -425,228 +418,260 @@ function RoomContent({
     geminiStatus === 'speaking' || geminiStatus === 'thinking' || geminiStatus === 'listening';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-
-      {/* ── Top bar ─────────────────────────────────────────────────────── */}
-      <header className="flex items-center justify-between px-6 py-4 border-b bg-muted/20 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <h1 className="font-semibold capitalize truncate">{title}</h1>
-          <Badge variant="outline" className={liveKitBadgeClass(connState)}>
-            <Wifi className="w-3 h-3 mr-1" />
-            {liveKitLabel(connState)}
-          </Badge>
+    <div className="flex flex-1 flex-col overflow-hidden bg-[#06080D]">
+      {/* Top Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-[#0B0E16]/90 px-4 py-3 sm:px-6 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <h1 className="truncate text-sm font-semibold capitalize text-foreground sm:text-base">
+            {title}
+          </h1>
+          <StatusBadge status={liveKitStatusKey(connState)} label={liveKitLabel(connState)} />
         </div>
 
-        <div className="flex items-center gap-4 shrink-0">
-          {/* Real Gemini status */}
-          <Badge variant="outline" className={geminiBadgeClass(geminiStatus)}>
-            <Bot className="w-3 h-3 mr-1" />
-            AI: {geminiLabel(geminiStatus)}
-          </Badge>
+        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+          <StatusBadge
+            status={geminiStatusKey(geminiStatus)}
+            label={`AI: ${geminiLabel(geminiStatus)}`}
+          />
 
           {interview && (
             <>
-              <div className="flex items-center gap-1.5 text-muted-foreground text-sm">
-                <Clock className="w-4 h-4" />
-                <span>{interview.duration} min planned</span>
+              <div className="hidden sm:flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground">
+                <Clock className="h-3.5 w-3.5 text-primary" />
+                <span>{interview.duration} min</span>
               </div>
-              <Badge variant="outline" className="capitalize">{interview.difficulty}</Badge>
+              <Badge variant="outline" className="capitalize text-[11px]">
+                {interview.difficulty}
+              </Badge>
             </>
           )}
-          <div className="flex items-center gap-1.5 text-muted-foreground text-sm">
-            <Users className="w-4 h-4" />
+          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+            <Users className="h-3.5 w-3.5" />
             <span>{participants.length}</span>
           </div>
           {roomName && (
-            <span className="text-xs text-muted-foreground font-mono hidden md:inline truncate max-w-[160px]">
+            <span className="hidden font-mono text-[11px] text-muted-foreground md:inline truncate max-w-[140px]">
               {roomName}
             </span>
           )}
         </div>
       </header>
 
-      {/* ── Body ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-1 overflow-hidden">
-
-        {/* Center stage */}
-        <div className="flex-1 flex flex-col p-6">
-          <div className="flex-1 flex flex-col items-center justify-center gap-12 relative">
-
-            {/* AI Avatar */}
-            <div className="flex flex-col items-center gap-6">
+      {/* Main Content */}
+      <div className="flex flex-1 min-h-0 flex-col lg:flex-row overflow-hidden">
+        {/* Center Stage */}
+        <div className="flex flex-1 flex-col justify-between p-4 sm:p-6 min-h-0">
+          <div className="relative flex flex-1 flex-col items-center justify-center gap-8 rounded-2xl border border-border/70 bg-gradient-to-br from-[#0F131F] to-[#080B12] p-6">
+            <div className="flex flex-col items-center gap-5">
               <div className="relative">
                 {aiAnimated && (
-                  <div className="absolute inset-0 rounded-full animate-ping bg-primary/20 scale-150" />
+                  <div className="absolute inset-0 scale-150 rounded-full bg-primary/20 animate-ping" />
                 )}
-                <Avatar className="w-32 h-32 border-4 border-primary/20 shadow-xl relative z-10">
+                <Avatar className="relative z-10 h-28 w-28 border-2 border-primary/40 shadow-2xl sm:h-32 sm:w-32">
                   <AvatarFallback
                     className={
                       geminiStatus === 'error'
                         ? 'bg-destructive/20 text-destructive'
-                        : 'bg-primary text-primary-foreground'
+                        : 'bg-primary/15 text-primary'
                     }
                   >
-                    {geminiStatus === 'error'
-                      ? <AlertCircle className="w-16 h-16" />
-                      : <Bot className="w-16 h-16" />}
+                    {geminiStatus === 'error' ? (
+                      <AlertCircle className="h-12 w-12" />
+                    ) : (
+                      <Bot className="h-12 w-12" />
+                    )}
                   </AvatarFallback>
                 </Avatar>
               </div>
 
-              {/* Status label under avatar */}
               {(geminiStatus === 'connecting' || geminiStatus === 'thinking') && (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  {geminiLabel(geminiStatus)}
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  <span>{geminiLabel(geminiStatus)}</span>
                 </div>
               )}
-              {(geminiStatus === 'speaking' || geminiStatus === 'listening' || geminiStatus === 'connected') && (
-                <div className="flex gap-1 h-8 items-center">
+
+              {(geminiStatus === 'speaking' ||
+                geminiStatus === 'listening' ||
+                geminiStatus === 'connected') && (
+                <div className="flex h-7 items-center gap-1.5">
                   {[...Array(5)].map((_, i) => (
                     <div
                       key={i}
-                      className="w-2 bg-primary rounded-full animate-pulse"
-                      style={{ height: `${(i + 1) * 20}%`, animationDelay: `${i * 0.15}s` }}
+                      className="w-1.5 rounded-full bg-primary animate-pulse"
+                      style={{
+                        height: `${(i + 1) * 20}%`,
+                        animationDelay: `${i * 0.15}s`,
+                      }}
                     />
                   ))}
                 </div>
               )}
+
               {(geminiStatus === 'error' || geminiStatus === 'disconnected') && (
-                <div className="flex flex-col items-center gap-2">
-                  <p className="text-sm text-destructive text-center max-w-[200px]">
+                <div className="flex flex-col items-center gap-2 text-center">
+                  <p className="max-w-xs text-xs text-destructive">
                     {geminiError ?? 'AI is unavailable'}
                   </p>
                   <Button size="sm" variant="outline" className="gap-1.5" onClick={handleRetry}>
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <RefreshCw className="h-3.5 w-3.5" />
                     Retry AI
                   </Button>
                 </div>
               )}
             </div>
 
-            {/* Local participant bubble */}
-            <div className="flex flex-col items-center gap-3 absolute bottom-12 right-12">
-              <Avatar className="w-24 h-24 border-2 border-muted shadow-lg">
+            {/* Candidate badge */}
+            <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-card/80 px-3.5 py-2 backdrop-blur-sm sm:absolute sm:bottom-5 sm:right-5">
+              <Avatar className="h-9 w-9 border border-border">
                 <AvatarFallback className="bg-muted text-muted-foreground">
-                  <User className="w-10 h-10" />
+                  <User className="h-4 w-4" />
                 </AvatarFallback>
               </Avatar>
-              <Badge
-                variant="outline"
-                className={micEnabled
-                  ? 'gap-1 bg-emerald-500/10 text-emerald-500'
-                  : 'gap-1 bg-muted text-muted-foreground'}
-              >
-                {micEnabled ? <Mic className="w-3 h-3" /> : <MicOff className="w-3 h-3" />}
-                {localParticipant?.identity ?? 'You'}
-              </Badge>
+              <div className="text-left">
+                <p className="text-xs font-medium text-foreground truncate max-w-[140px]">
+                  {localParticipant?.identity ?? 'Candidate'}
+                </p>
+                <span
+                  className={`inline-flex items-center gap-1 text-[10px] ${
+                    micEnabled ? 'text-emerald-400' : 'text-muted-foreground'
+                  }`}
+                >
+                  {micEnabled ? <Mic className="h-2.5 w-2.5" /> : <MicOff className="h-2.5 w-2.5" />}
+                  {micEnabled ? 'Mic live' : 'Mic muted'}
+                </span>
+              </div>
             </div>
-
           </div>
 
           {/* Controls */}
-          <div className="h-20 bg-muted/40 rounded-2xl flex items-center justify-center gap-4 border shrink-0">
+          <div className="mt-4 flex h-16 shrink-0 items-center justify-center gap-3 rounded-2xl border border-border bg-[#0B0E16]/90 px-4">
             <Button
               variant={micEnabled ? 'secondary' : 'destructive'}
-              size="icon" className="w-12 h-12 rounded-full"
+              size="icon"
+              className="h-11 w-11 rounded-full"
               onClick={() => toggleMic()}
               title={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
             >
-              {micEnabled ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
+              {micEnabled ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
             </Button>
-            <Button variant="secondary" size="icon" className="w-12 h-12 rounded-full">
-              <Volume2 className="w-5 h-5" />
-            </Button>
+
             <Button
-              variant="destructive" size="icon" className="w-12 h-12 rounded-full"
+              variant="destructive"
+              className="h-11 rounded-full px-5 gap-2 font-medium"
               onClick={onEnd}
               title="End interview"
             >
-              <PhoneOff className="w-5 h-5" />
+              <PhoneOff className="h-4 w-4" />
+              <span>End Interview</span>
             </Button>
           </div>
         </div>
 
-        {/* ── Transcript sidebar ───────────────────────────────────────── */}
-        <div className="w-96 border-l bg-muted/10 flex flex-col shrink-0">
-          <div className="p-4 border-b flex items-center justify-between bg-background">
-            <h3 className="font-semibold flex items-center gap-2">
-              <MessageSquare className="w-4 h-4" />
-              Live Transcript
+        {/* Transcript & Response Sidebar */}
+        <aside className="flex h-80 w-full shrink-0 flex-col border-t border-border bg-card/60 lg:h-auto lg:w-96 lg:border-l lg:border-t-0">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-[#0B0E16]/80">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <MessageSquare className="h-4 w-4 text-primary" />
+              Interview Dialogue
             </h3>
-            <Badge variant="outline" className={`text-xs ${geminiBadgeClass(geminiStatus)}`}>
-              {geminiLabel(geminiStatus)}
-            </Badge>
+            <StatusBadge status={geminiStatusKey(geminiStatus)} label={geminiLabel(geminiStatus)} />
           </div>
 
-          <div className="flex-1 p-4 overflow-y-auto space-y-4">
-
-            {/* Connecting state */}
+          <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {geminiStatus === 'connecting' && transcript.length === 0 && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground mt-6">
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                AI interviewer is connecting…
+              <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" />
+                <span>AI interviewer is connecting…</span>
               </div>
             )}
 
-            {/* Error state */}
             {(geminiStatus === 'error' || geminiStatus === 'disconnected') && (
-              <div className="rounded-md bg-destructive/10 border border-destructive/30 p-3 text-sm text-destructive">
-                <div className="flex items-center gap-2 mb-1 font-medium">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
+              <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+                <div className="mb-1 flex items-center gap-1.5 font-semibold">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                   {geminiStatus === 'disconnected' ? 'AI Disconnected' : 'AI Unavailable'}
                 </div>
-                <p className="text-xs">{geminiError ?? 'The AI interviewer disconnected.'}</p>
+                <p>{geminiError ?? 'The AI interviewer disconnected.'}</p>
                 <Button
-                  size="sm" variant="outline"
-                  className="mt-2 gap-1.5 h-7 text-xs"
+                  size="xs"
+                  variant="outline"
+                  className="mt-2 gap-1"
                   onClick={handleRetry}
                 >
-                  <RefreshCw className="w-3 h-3" />
+                  <RefreshCw className="h-3 w-3" />
                   Retry
                 </Button>
               </div>
             )}
 
-            {/* Transcript messages */}
             {transcript.map((entry, i) => (
               <div
                 key={i}
-                className={`flex flex-col gap-1 ${entry.speaker === 'user' ? 'items-end' : 'items-start'}`}
+                className={`flex flex-col gap-1 ${
+                  entry.speaker === 'user' ? 'items-end' : 'items-start'
+                }`}
               >
-                <span className="text-xs font-medium text-muted-foreground">
+                <span className="text-[11px] font-medium text-muted-foreground">
                   {entry.speaker === 'ai' ? 'AI Interviewer' : 'You'}
                 </span>
-                <Card
-                  className={`p-3 border-none text-sm leading-relaxed ${
+                <div
+                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     entry.speaker === 'ai'
-                      ? 'bg-muted rounded-tl-none'
-                      : 'bg-primary text-primary-foreground rounded-tr-none'
+                      ? 'rounded-tl-sm border border-border/70 bg-muted/70 text-foreground'
+                      : 'rounded-tr-sm bg-primary text-primary-foreground'
                   }`}
                 >
                   {entry.text}
-                </Card>
+                </div>
               </div>
             ))}
 
-            {/* Thinking indicator — shown while AI is generating */}
             {geminiStatus === 'thinking' && (
-              <div className="flex flex-col gap-1 items-start">
-                <span className="text-xs font-medium text-muted-foreground">AI Interviewer</span>
-                <Card className="p-3 bg-muted border-none rounded-tl-none">
+              <div className="flex flex-col items-start gap-1">
+                <span className="text-[11px] font-medium text-muted-foreground">AI Interviewer</span>
+                <div className="rounded-2xl rounded-tl-sm border border-border/70 bg-muted/70 px-3.5 py-2.5">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                    <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                    <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                    <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground animate-bounce" />
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-muted-foreground animate-bounce"
+                      style={{ animationDelay: '150ms' }}
+                    />
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-muted-foreground animate-bounce"
+                      style={{ animationDelay: '300ms' }}
+                    />
                   </div>
-                </Card>
+                </div>
               </div>
             )}
 
             <div ref={transcriptEndRef} />
           </div>
-        </div>
 
+          <form onSubmit={handleSendText} className="border-t border-border p-3 flex items-center gap-2">
+            <Input
+              value={messageInput}
+              onChange={(e) => setMessageInput(e.target.value)}
+              placeholder="Send a text response to Gemini…"
+              disabled={sendingMsg || geminiStatus === 'error' || geminiStatus === 'disconnected'}
+              className="h-9 bg-background/60 text-xs"
+            />
+            <Button
+              type="submit"
+              size="icon"
+              disabled={
+                sendingMsg ||
+                !messageInput.trim() ||
+                geminiStatus === 'error' ||
+                geminiStatus === 'disconnected'
+              }
+              aria-label="Send response"
+            >
+              {sendingMsg ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            </Button>
+          </form>
+        </aside>
       </div>
     </div>
   );

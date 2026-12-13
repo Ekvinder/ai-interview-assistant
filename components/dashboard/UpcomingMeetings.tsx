@@ -1,15 +1,32 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 
 import { MeetingCard } from './MeetingCard';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Copy, Play, Square, FileText } from 'lucide-react';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { Copy, Play, Square, CalendarPlus, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMeetings } from '@/hooks/useMeetings';
 import { meetingClientService } from '@/services/client/meeting.service';
 import { useRouter } from 'next/navigation';
 import { useState, useEffect, useImperativeHandle, forwardRef } from 'react';
 import { toast } from 'sonner';
+
+interface PopulatedMeetingHost {
+  _id?: { toString(): string } | string;
+  name?: string;
+  email?: string;
+}
+
+interface UpcomingMeetingItem {
+  _id: { toString(): string } | string;
+  title: string;
+  meetingId: string;
+  status: string;
+  scheduledFor?: string | Date;
+  createdAt: string | Date;
+  host?: PopulatedMeetingHost | string;
+  participants?: unknown[];
+}
 
 interface UpcomingMeetingsProps {
   currentUserId: string;
@@ -27,7 +44,6 @@ export const UpcomingMeetings = forwardRef<UpcomingMeetingsRef, UpcomingMeetings
 
     useImperativeHandle(ref, () => ({ refresh }));
 
-    // Show API error via toast
     useEffect(() => {
       if (error) {
         toast.error(error);
@@ -36,11 +52,14 @@ export const UpcomingMeetings = forwardRef<UpcomingMeetingsRef, UpcomingMeetings
 
     const handleCopyLink = (meetingId: string) => {
       const link = `${window.location.origin}/meeting/${meetingId}`;
-      navigator.clipboard.writeText(link).then(() => {
-        toast.success('Meeting link copied to clipboard!');
-      }).catch(() => {
-        toast.error('Failed to copy link');
-      });
+      navigator.clipboard
+        .writeText(link)
+        .then(() => {
+          toast.success('Meeting link copied to clipboard!');
+        })
+        .catch(() => {
+          toast.error('Failed to copy link');
+        });
     };
 
     const handleJoin = async (meetingId: string) => {
@@ -48,8 +67,8 @@ export const UpcomingMeetings = forwardRef<UpcomingMeetingsRef, UpcomingMeetings
         setLoadingAction(`join-${meetingId}`);
         await meetingClientService.joinMeeting(meetingId);
         router.push(`/meeting/${meetingId}`);
-      } catch (err: any) {
-        toast.error(err.message || 'Failed to join meeting');
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Failed to join meeting');
       } finally {
         setLoadingAction(null);
       }
@@ -65,8 +84,8 @@ export const UpcomingMeetings = forwardRef<UpcomingMeetingsRef, UpcomingMeetings
               await meetingClientService.endMeeting(id);
               toast.success('Meeting canceled');
               refresh();
-            } catch (err: any) {
-              toast.error(err.message || 'Failed to cancel meeting');
+            } catch (err: unknown) {
+              toast.error(err instanceof Error ? err.message : 'Failed to cancel meeting');
             } finally {
               setLoadingAction(null);
             }
@@ -81,62 +100,98 @@ export const UpcomingMeetings = forwardRef<UpcomingMeetingsRef, UpcomingMeetings
 
     if (loading) {
       return (
-        <div className="space-y-4">
-          {[1, 2, 3].map(i => <Skeleton key={i} className="h-32 w-full rounded-xl" />)}
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-xl" />
+          ))}
         </div>
       );
     }
 
     if (error) {
       return (
-        <div className="text-center p-6 bg-red-50 text-red-600 rounded-xl border border-red-100">
-          <p>{error}</p>
-          <Button variant="outline" className="mt-4" onClick={refresh}>Retry</Button>
-        </div>
-      );
-    }
-
-    const meetings = data?.meetings || [];
-
-    if (meetings.length === 0) {
-      return (
-        <div className="flex flex-col items-center justify-center p-8 text-muted-foreground border rounded-xl border-dashed">
-          <FileText className="h-10 w-10 mb-4 opacity-20" />
-          <p className="mb-4 text-sm">No Upcoming Meetings</p>
-          <Button variant="outline" onClick={() => document.getElementById('create-meeting-trigger')?.click()}>
-            Create your first meeting
+        <div className="flex flex-col items-center justify-center rounded-xl border border-destructive/30 bg-destructive/10 p-6 text-center text-destructive">
+          <AlertCircle className="h-6 w-6 mb-2" />
+          <p className="text-xs">{error}</p>
+          <Button variant="outline" size="sm" className="mt-4" onClick={refresh}>
+            Retry
           </Button>
         </div>
       );
     }
 
+    const meetings = (data?.meetings || []) as unknown as UpcomingMeetingItem[];
+
+    if (meetings.length === 0) {
+      return (
+        <EmptyState
+          icon={<CalendarPlus className="h-5 w-5" />}
+          title="No upcoming meetings"
+          description="Start an instant meeting or schedule one for later to collaborate with your team."
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById('create-meeting-trigger')?.click()}
+            >
+              Create your first meeting
+            </Button>
+          }
+        />
+      );
+    }
+
     return (
-      <div className="space-y-4">
-        {meetings.map((meeting: any) => {
-          const isHost = meeting.host?._id?.toString() === currentUserId || meeting.host?.toString() === currentUserId;
+      <div className="space-y-3">
+        {meetings.map((meeting) => {
+          const meetingDbId = String(meeting._id);
+          const hostObj = typeof meeting.host === 'object' && meeting.host !== null ? meeting.host : null;
+          const hostId = hostObj?._id ? String(hostObj._id) : typeof meeting.host === 'string' ? meeting.host : '';
+          const isHost = hostId === currentUserId;
           const isLoadingJoin = loadingAction === `join-${meeting.meetingId}`;
-          const isLoadingEnd = loadingAction === `end-${meeting._id}`;
+          const isLoadingEnd = loadingAction === `end-${meetingDbId}`;
+          const displayDate = new Date(meeting.scheduledFor || meeting.createdAt);
 
           return (
             <MeetingCard
-              key={meeting._id}
+              key={meetingDbId}
               title={meeting.title}
-              date={new Date(meeting.scheduledFor || meeting.createdAt).toLocaleDateString()}
-              time={new Date(meeting.scheduledFor || meeting.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              meetingId={meeting.meetingId}
+              date={displayDate.toLocaleDateString()}
+              time={displayDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               status={meeting.status}
-              host={meeting.host?.name || meeting.host?.email || 'Unknown'}
+              host={hostObj?.name || hostObj?.email || 'Host'}
               participantCount={meeting.participants?.length || 0}
               actions={
                 <>
-                  <Button variant="outline" size="sm" onClick={() => handleCopyLink(meeting.meetingId)}>
-                    <Copy className="w-4 h-4 mr-2" /> Copy Link
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleCopyLink(meeting.meetingId)}
+                    className="gap-1.5"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy Link
                   </Button>
-                  <Button size="sm" onClick={() => handleJoin(meeting.meetingId)} disabled={isLoadingJoin}>
-                    <Play className="w-4 h-4 mr-2" /> {isLoadingJoin ? 'Joining...' : 'Join'}
+                  <Button
+                    size="sm"
+                    onClick={() => handleJoin(meeting.meetingId)}
+                    disabled={isLoadingJoin}
+                    className="gap-1.5"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {isLoadingJoin ? 'Joining…' : 'Join'}
                   </Button>
                   {isHost && (
-                    <Button variant="destructive" size="sm" onClick={() => handleEnd(meeting._id)} disabled={isLoadingEnd}>
-                      <Square className="w-4 h-4 mr-2" /> {isLoadingEnd ? 'Canceling...' : 'Cancel'}
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => handleEnd(meetingDbId)}
+                      disabled={isLoadingEnd}
+                      className="gap-1.5 ml-auto"
+                    >
+                      <Square className="h-3.5 w-3.5" />
+                      {isLoadingEnd ? 'Canceling…' : 'Cancel'}
                     </Button>
                   )}
                 </>
@@ -146,16 +201,18 @@ export const UpcomingMeetings = forwardRef<UpcomingMeetingsRef, UpcomingMeetings
         })}
 
         {data && data.totalPages > 1 && (
-          <div className="flex justify-between items-center mt-4">
+          <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
             <Button
               variant="outline"
               size="sm"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="gap-1"
             >
+              <ChevronLeft className="h-3.5 w-3.5" />
               Previous
             </Button>
-            <span className="text-sm text-muted-foreground">
+            <span>
               Page {page} of {data.totalPages}
             </span>
             <Button
@@ -163,8 +220,10 @@ export const UpcomingMeetings = forwardRef<UpcomingMeetingsRef, UpcomingMeetings
               size="sm"
               disabled={page >= data.totalPages}
               onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
+              className="gap-1"
             >
               Next
+              <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>
         )}

@@ -1,34 +1,21 @@
-"use client";
+'use client';
 
 /**
  * WhiteboardPanel
  *
  * Renders the Excalidraw whiteboard in one of two visual modes:
- *
- *   annotationMode=false (default)
- *     Standard sidebar panel — fixed on mobile, static on sm+ screens,
- *     with a header showing the lock control and a close button.
- *
- *   annotationMode=true
- *     Transparent overlay — the panel expands to fill its nearest positioned
- *     ancestor (the screen-share container) via absolute inset-0.  The
- *     WhiteboardCanvas background becomes transparent so annotations appear
- *     directly over the shared screen.  A compact floating toolbar provides
- *     close access without blocking too much of the shared content.
- *
- * The WhiteboardCanvas instance is intentionally mounted unconditionally inside
- * this component so that React never re-creates it when switching between modes.
- * This preserves the scene, undo history, and collaboration state across the
- * normal-whiteboard ↔ annotation-overlay transition.
+ *   annotationMode=false (default): Sidebar panel with header & lock control.
+ *   annotationMode=true: Transparent absolute inset-0 overlay over ScreenShareView.
  */
 
-import { Lock, Unlock, X, PenLine } from "lucide-react";
+import { Lock, Unlock, X, PenLine, Eye } from 'lucide-react';
 
-import { Button } from "@/components/ui/button";
-import WhiteboardCanvas from "./WhiteboardCanvas";
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import WhiteboardCanvas from './WhiteboardCanvas';
 
-import type { WhiteboardPanelProps } from "@/types/whiteboard";
-import { getReadOnlyState } from "@/utils/whiteboard";
+import type { WhiteboardPanelProps } from '@/types/whiteboard';
+import { getReadOnlyState } from '@/utils/whiteboard';
 
 export default function WhiteboardPanel({
   meetingId,
@@ -45,26 +32,7 @@ export default function WhiteboardPanel({
 }: WhiteboardPanelProps) {
   const readOnly = getReadOnlyState(isHost, whiteboardLocked, localIdentity, controllers);
   const hasPermission = localIdentity ? controllers?.has(localIdentity) ?? false : false;
-  
 
-  // ── Annotation overlay mode ──────────────────────────────────────────────
-  // The panel becomes an absolute inset-0 layer over the screen-share
-  // container.  Only the canvas and a minimal floating toolbar are rendered —
-  // the normal sidebar chrome is hidden so it doesn't block the shared screen.
-  //container . only the canva and a minimal floating toolbar are render - 
-  // DOM hierarchy:
-  //   MeetingRoom (flex-1) ← parent controller
-  //   └── relative div (flex-1) ← positioned ancestor for absolute positioning
-  //       └── ScreenShareView (containerRef, relative)
-  //           └── screen-share-stage (flex-1 w-full h-full) ← positioned ancestor for annotation
-  //               ├── VideoTrack (absolute inset-0)
-  //               └── annotation-overlay (absolute inset-0)
-  //                   └── this WhiteboardPanel (absolute inset-0)
-  //
-  // When MeetingRoom resizes smaller:
-  //   - screen-share-stage shrinks (flex-1 inherits new parent size)
-  //   - annotation-overlay (absolute inset-0) inherits the new screen-share-stage dimensions
-  //   - WhiteboardCanvas inside shrinks with it
   if (annotationMode) {
     return (
       <div
@@ -83,115 +51,122 @@ export default function WhiteboardPanel({
             onStageSize={onStageSize}
           />
         </div>
-         // floating toobat 
-        {/* Floating toolbar: top-right corner, always on top of the canvas */}
+
+        {/* Floating toolbar: top-right corner */}
         <div
-          className="
-            absolute top-3 right-3 z-20
-            pointer-events-auto
-            flex items-center gap-1.5
-            bg-black/60 backdrop-blur-sm
-            rounded-lg px-2 py-1.5
-            border border-white/10
-          "
+          className="absolute top-3 right-3 z-20 pointer-events-auto flex items-center gap-2 rounded-xl border border-white/15 bg-[#0B0E16]/85 px-2.5 py-1.5 shadow-xl backdrop-blur-md"
           aria-label="Annotation toolbar"
         >
-          {/* Annotation indicator */}
-          <span className="flex items-center gap-1.5 text-white/80 text-xs font-medium select-none mr-1">
-            <PenLine className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
-            Annotating
+          <span className="flex items-center gap-1.5 text-xs font-medium text-white/90 select-none">
+            <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
+            <PenLine className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <span>Annotating</span>
           </span>
 
-          {/* Lock / Unlock — host only */}
-          
+          {readOnly && (
+            <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-white/70">
+              <Eye className="h-2.5 w-2.5" />
+              View only
+            </span>
+          )}
+
           {isHost && (
             <Button
               variant="ghost"
-              size="icon"
-              className="w-7 h-7 text-white/70 hover:text-white hover:bg-white/10"
+              size="icon-xs"
+              className="text-white/75 hover:bg-white/10 hover:text-white"
               onClick={onToggleLock}
-              title={whiteboardLocked ? "Unlock annotations" : "Lock annotations"}
-              aria-label={
-                whiteboardLocked ? "Unlock annotations" : "Lock annotations"
-              }
+              title={whiteboardLocked ? 'Unlock annotations' : 'Lock annotations'}
+              aria-label={whiteboardLocked ? 'Unlock annotations' : 'Lock annotations'}
             >
               {whiteboardLocked ? (
-                <Lock className="w-3.5 h-3.5" />
+                <Lock className="h-3.5 w-3.5 text-amber-400" />
               ) : (
-                <Unlock className="w-3.5 h-3.5" />
+                <Unlock className="h-3.5 w-3.5" />
               )}
             </Button>
           )}
 
-          {/* Close / hide annotation overlay */}
           <Button
             variant="ghost"
-            size="icon"
-            className="w-7 h-7 text-white/70 hover:text-white hover:bg-white/10"
+            size="icon-xs"
+            className="text-white/75 hover:bg-white/10 hover:text-white"
             onClick={onClose}
             aria-label="Hide annotation overlay"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
     );
   }
 
-  // ── Normal sidebar mode ───────────────────────────────────────────────────
   return (
     <aside
-      className="
-        fixed
-        inset-y-0
-        right-0
-        z-30
-        w-full
-        bg-background
-        border-l
-        flex
-        flex-col
-        sm:static
-      "
+      className="fixed inset-y-0 right-0 z-40 flex h-full w-full shrink-0 flex-col border-l border-border bg-card sm:static sm:z-auto sm:w-[440px] lg:w-[540px] xl:w-[620px]"
       aria-label="Whiteboard panel"
     >
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <div>
-          <h2 className="font-semibold">Whiteboard</h2>
-          <p className="text-xs text-muted-foreground">Meeting ID : {meetingId}</p>
+      <div className="flex items-center justify-between border-b border-border px-4 py-3 shrink-0 bg-[#0B0E16]/80">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+            <PenLine className="h-3.5 w-3.5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-foreground">Whiteboard</h2>
+              <Badge
+                variant="outline"
+                className={
+                  readOnly
+                    ? 'border-border bg-muted/60 text-[10px] text-muted-foreground'
+                    : 'border-emerald-500/25 bg-emerald-500/10 text-[10px] text-emerald-400'
+                }
+              >
+                {isHost ? 'Host' : hasPermission && !whiteboardLocked ? 'Can draw' : 'View only'}
+              </Badge>
+            </div>
+            <p className="font-mono text-[10px] text-muted-foreground truncate">
+              Room #{meetingId}
+            </p>
+          </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex items-center gap-1.5">
           {isHost && (
             <Button
-              variant="outline"
-              size="icon"
+              variant={whiteboardLocked ? 'secondary' : 'outline'}
+              size="sm"
               onClick={onToggleLock}
-              title={whiteboardLocked ? "Unlock whiteboard" : "Lock whiteboard"}
-              aria-label={
-                whiteboardLocked ? "Unlock whiteboard" : "Lock whiteboard"
-              }
+              title={whiteboardLocked ? 'Unlock whiteboard' : 'Lock whiteboard'}
+              aria-label={whiteboardLocked ? 'Unlock whiteboard' : 'Lock whiteboard'}
+              className="gap-1.5 text-xs"
             >
               {whiteboardLocked ? (
-                <Lock className="w-4 h-4" />
+                <>
+                  <Lock className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">Locked</span>
+                </>
               ) : (
-                <Unlock className="w-4 h-4" />
+                <>
+                  <Unlock className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Lock</span>
+                </>
               )}
             </Button>
           )}
 
           <Button
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             onClick={onClose}
             aria-label="Close whiteboard"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 overflow-hidden bg-[#0F131D]">
         <WhiteboardCanvas
           readOnly={readOnly}
           localIdentity={localIdentity}

@@ -2,8 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { X, Mic } from 'lucide-react';
-import { TranscriptEvent } from '@/services/transcription/LiveKitTranscriptionService';
+import { X, Captions } from 'lucide-react';
 
 export interface TranscriptEntry {
   speakerId: string;
@@ -27,7 +26,11 @@ function formatTime(timestamp: number): string {
   return `${hh}:${mm}:${ss}`;
 }
 
-export default function TranscriptPanel({ onClose, finalTranscripts, currentInterims }: TranscriptPanelProps) {
+export default function TranscriptPanel({
+  onClose,
+  finalTranscripts,
+  currentInterims,
+}: TranscriptPanelProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const isScrolledUp = useRef(false);
@@ -35,59 +38,87 @@ export default function TranscriptPanel({ onClose, finalTranscripts, currentInte
   const handleScroll = () => {
     if (!containerRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = containerRef.current;
-    // If we are more than 50px away from the bottom, consider it scrolled up
     isScrolledUp.current = scrollHeight - scrollTop - clientHeight > 50;
   };
 
-  // Auto-scroll to bottom on new transcripts
   useEffect(() => {
     if (!isScrolledUp.current) {
       bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [finalTranscripts.length, currentInterims.size]);
 
-  const interims = Array.from(currentInterims.values()).filter(t => t.text.trim().length > 0);
+  const interims = Array.from(currentInterims.values()).filter(
+    (t) => t.text.trim().length > 0
+  );
 
   return (
-    <div className="flex flex-col h-full bg-background border-l w-72 sm:w-80 shrink-0">
+    <aside className="fixed inset-y-0 right-0 z-40 flex h-full w-full flex-col border-l border-border bg-card/95 backdrop-blur-md sm:static sm:z-auto sm:w-80 shrink-0">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b shrink-0">
-        <h2 className="font-semibold text-sm">Transcript</h2>
-        <Button variant="ghost" size="icon" className="w-7 h-7" onClick={onClose} aria-label="Close transcript">
-          <X className="w-4 h-4" />
+      <div className="flex items-center justify-between border-b border-border px-4 py-3 shrink-0">
+        <div className="flex items-center gap-2">
+          <Captions className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">Live Transcript</h2>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onClose}
+          aria-label="Close transcript"
+        >
+          <X className="h-4 w-4" />
         </Button>
       </div>
 
       {/* Transcript list */}
-      <div 
-        className="flex-1 overflow-y-auto p-3 space-y-4 min-h-0"
+      <div
+        className="flex-1 min-h-0 space-y-4 overflow-y-auto p-4"
         ref={containerRef}
         onScroll={handleScroll}
       >
         {finalTranscripts.length === 0 && interims.length === 0 ? (
-          <p className="text-xs text-muted-foreground text-center mt-8">No transcripts yet. Start speaking to see live transcriptions.</p>
+          <div className="flex h-full flex-col items-center justify-center text-center px-4">
+            <Captions className="mb-2.5 h-8 w-8 text-muted-foreground/30" />
+            <p className="text-xs font-medium text-foreground">No transcripts yet</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Spoken captions streamed on the room transcript channel will appear here.
+            </p>
+          </div>
         ) : (
           <>
             {finalTranscripts.map((entry, i) => (
-              <div key={`final-${i}-${entry.timestamp}`} className="flex flex-col gap-0.5 items-start">
-                <div className="flex items-baseline gap-2 text-[10px] text-muted-foreground">
-                  <span className="font-medium text-foreground">{entry.speakerName}</span>
-                  <span>{formatTime(entry.timestamp)}</span>
+              <div
+                key={`final-${i}-${entry.timestamp}`}
+                className="flex flex-col items-start gap-1 rounded-lg bg-background/40 p-2.5 border border-border/50"
+              >
+                <div className="flex items-baseline gap-2 text-[11px] text-muted-foreground">
+                  <span className="font-semibold text-foreground">
+                    {entry.speakerName}
+                  </span>
+                  <span className="font-mono text-[10px]">
+                    {formatTime(entry.timestamp)}
+                  </span>
                 </div>
-                <div className="text-sm text-foreground">
+                <p className="text-xs leading-relaxed text-foreground/95">
                   {entry.text}
-                </div>
+                </p>
               </div>
             ))}
-            {interims.map((entry, i) => (
-              <div key={`interim-${entry.speakerId}`} className="flex flex-col gap-0.5 items-start opacity-70">
-                <div className="flex items-baseline gap-2 text-[10px] text-muted-foreground">
-                  <span className="font-medium text-foreground">{entry.speakerName}</span>
-                  <span>{formatTime(entry.timestamp)}</span>
+            {interims.map((entry) => (
+              <div
+                key={`interim-${entry.speakerId}`}
+                className="flex flex-col items-start gap-1 rounded-lg border border-dashed border-primary/30 bg-primary/5 p-2.5 opacity-80"
+              >
+                <div className="flex items-baseline gap-2 text-[11px] text-muted-foreground">
+                  <span className="font-semibold text-primary">
+                    {entry.speakerName}
+                  </span>
+                  <span className="font-mono text-[10px]">
+                    {formatTime(entry.timestamp)}
+                  </span>
                 </div>
-                <div className="text-sm text-foreground italic">
-                  {entry.text}...
-                </div>
+                <p className="text-xs italic leading-relaxed text-foreground/85">
+                  {entry.text}…
+                </p>
               </div>
             ))}
           </>
@@ -95,13 +126,13 @@ export default function TranscriptPanel({ onClose, finalTranscripts, currentInte
         <div ref={bottomRef} />
       </div>
 
-      {/* Footer / Status */}
-      <div className="border-t p-3 shrink-0 flex items-center justify-between bg-muted/30">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
-          <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-          <span>Live transcription</span>
+      {/* Footer */}
+      <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2.5 shrink-0">
+        <div className="flex items-center gap-2 text-[11px] font-medium text-muted-foreground">
+          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span>Listening on room channel</span>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }

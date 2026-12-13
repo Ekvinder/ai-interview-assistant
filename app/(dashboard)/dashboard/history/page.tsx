@@ -1,27 +1,33 @@
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
 import { InterviewService } from '@/services/interview.service';
 import { HistoryTable } from './HistoryTable';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { Button } from '@/components/ui/button';
+import { ArrowLeft } from 'lucide-react';
 
 export default async function HistoryPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
   const interviews = await InterviewService.listInterviews(user.userId);
-
-  // Serialise Mongoose documents to plain objects for the Client Component
   const serialised = JSON.parse(JSON.stringify(interviews));
 
   return (
-    <div className="flex-1 p-8 pt-6 max-w-6xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">Interview History</h2>
-          <p className="text-muted-foreground mt-2">
-            Review your past performances and track your progress.
-          </p>
-        </div>
-      </div>
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        title="AI Interview History"
+        description="Review your past AI interview sessions and inspect session summaries."
+        actions={
+          <Link href="/dashboard">
+            <Button variant="outline" size="sm" className="gap-1.5">
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Overview
+            </Button>
+          </Link>
+        }
+      />
 
       <HistoryTable interviews={serialised} />
     </div>

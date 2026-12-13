@@ -1,10 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 
 import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -13,12 +13,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { meetingClientService } from '@/services/client/meeting.service';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Video, CalendarClock, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
 
 interface CreateMeetingDialogProps {
   onSuccess?: () => void;
   trigger?: React.ReactElement;
+  defaultMeetingType?: 'instant' | 'scheduled';
 }
 
 const DEFAULT_SETTINGS = {
@@ -29,29 +31,28 @@ const DEFAULT_SETTINGS = {
   waitingRoom: false,
 };
 
-export function CreateMeetingDialog({ onSuccess, trigger }: CreateMeetingDialogProps) {
+export function CreateMeetingDialog({
+  onSuccess,
+  trigger,
+  defaultMeetingType = 'instant',
+}: CreateMeetingDialogProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Form state
   const [title, setTitle] = useState('');
-  // 'instant' | 'scheduled' — clearer than a boolean checkbox
-  const [meetingType, setMeetingType] = useState<'instant' | 'scheduled'>('instant');
+  const [meetingType, setMeetingType] = useState<'instant' | 'scheduled'>(defaultMeetingType);
   const [scheduledFor, setScheduledFor] = useState('');
   const [scheduledForError, setScheduledForError] = useState<string | null>(null);
 
-  const [isPrivate, setIsPrivate] = useState(false);
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [isPrivate] = useState(false);
+  const [settings] = useState(DEFAULT_SETTINGS);
 
   const resetForm = () => {
     setTitle('');
-    setMeetingType('instant');
+    setMeetingType(defaultMeetingType);
     setScheduledFor('');
     setScheduledForError(null);
-    // setDuration(30);
-    setIsPrivate(false);
-    setSettings(DEFAULT_SETTINGS);
     setError(null);
   };
 
@@ -102,13 +103,16 @@ export function CreateMeetingDialog({ onSuccess, trigger }: CreateMeetingDialogP
       setOpen(false);
       resetForm();
       if (onSuccess) onSuccess();
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (Array.isArray(err)) {
-        const msg = err.map((e: any) => e.message).join(', ');
-        setError(msg);
-        toast.error(msg);
+        const msg = err
+          .map((item: { message?: string }) => item.message)
+          .filter(Boolean)
+          .join(', ');
+        setError(msg || 'Failed to create meeting');
+        toast.error(msg || 'Failed to create meeting');
       } else {
-        const msg = err.message || 'Failed to create meeting';
+        const msg = err instanceof Error ? err.message : 'Failed to create meeting';
         setError(msg);
         toast.error(msg);
       }
@@ -118,113 +122,122 @@ export function CreateMeetingDialog({ onSuccess, trigger }: CreateMeetingDialogP
   };
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
-      <DialogTrigger render={trigger || (<Button id="create-meeting-trigger">Create Meeting</Button>)} />
-      <DialogContent className="sm:max-w-[500px]">
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (!v) resetForm();
+      }}
+    >
+      <DialogTrigger
+        render={
+          trigger || <Button id="create-meeting-trigger">Create Meeting</Button>
+        }
+      />
+      <DialogContent className="sm:max-w-[460px] p-6">
         <DialogHeader>
-          <DialogTitle>Create a Meeting</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">
+            {meetingType === 'scheduled' ? 'Schedule a Meeting' : 'Create a Meeting'}
+          </DialogTitle>
+          <DialogDescription>
+            Set a meeting title and choose whether to start right away or schedule for later.
+          </DialogDescription>
         </DialogHeader>
 
-        {/* noValidate disables browser native validation — we handle it ourselves */}
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 pt-2">
           {error && (
-            <div className="text-sm text-red-500 bg-red-50 p-2 rounded">{error}</div>
+            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
           )}
 
-          {/* Title */}
-          <div className="space-y-2">
-            <Label htmlFor="title">Meeting Title</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="title" className="text-xs font-medium">
+              Meeting Title
+            </Label>
             <Input
               id="title"
-              placeholder="e.g. Weekly Sync"
+              placeholder="e.g. Weekly Engineering Sync"
               value={title}
-              onChange={e => { setTitle(e.target.value); setError(null); }}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setError(null);
+              }}
+              className="h-10 bg-background/60"
             />
           </div>
 
-          {/* Meeting type — radio buttons, not confusing checkboxes */}
-          <div className="space-y-2">
-            <Label>Meeting Type</Label>
-            <div className="flex gap-4">
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="radio"
-                  name="meetingType"
-                  value="instant"
-                  checked={meetingType === 'instant'}
-                  onChange={() => { setMeetingType('instant'); setScheduledForError(null); }}
-                />
-                Instant (start now)
-              </label>
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="radio"
-                  name="meetingType"
-                  value="scheduled"
-                  checked={meetingType === 'scheduled'}
-                  onChange={() => setMeetingType('scheduled')}
-                />
-                Schedule for later
-              </label>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium">Meeting Type</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMeetingType('instant');
+                  setScheduledForError(null);
+                }}
+                className={cn(
+                  'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-all',
+                  meetingType === 'instant'
+                    ? 'border-primary/50 bg-primary/10 text-foreground ring-1 ring-primary/30'
+                    : 'border-border bg-background/40 text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Video className="h-4 w-4 text-primary shrink-0" />
+                <div>
+                  <div>Instant</div>
+                  <div className="text-[10px] font-normal text-muted-foreground">Start now</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMeetingType('scheduled')}
+                className={cn(
+                  'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-all',
+                  meetingType === 'scheduled'
+                    ? 'border-primary/50 bg-primary/10 text-foreground ring-1 ring-primary/30'
+                    : 'border-border bg-background/40 text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <CalendarClock className="h-4 w-4 text-sky-400 shrink-0" />
+                <div>
+                  <div>Scheduled</div>
+                  <div className="text-[10px] font-normal text-muted-foreground">Pick a time</div>
+                </div>
+              </button>
             </div>
           </div>
 
-          {/* Date/time — only shown for scheduled, never required by browser */}
           {meetingType === 'scheduled' && (
-            <div className="space-y-2">
-              <Label htmlFor="scheduledFor">Date &amp; Time</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="scheduledFor" className="text-xs font-medium">
+                Date &amp; Time
+              </Label>
               <Input
                 id="scheduledFor"
                 type="datetime-local"
                 value={scheduledFor}
-                onChange={e => { setScheduledFor(e.target.value); setScheduledForError(null); }}
+                onChange={(e) => {
+                  setScheduledFor(e.target.value);
+                  setScheduledForError(null);
+                }}
+                className="h-10 bg-background/60"
               />
               {scheduledForError && (
-                <p className="text-xs text-red-500">{scheduledForError}</p>
+                <p className="text-xs text-destructive">{scheduledForError}</p>
               )}
             </div>
           )}
 
-          {/* Private toggle */}
-          {/* <div className="flex items-center gap-2">
-            <input
-              id="isPrivate"
-              type="checkbox"
-              checked={isPrivate}
-              onChange={e => setIsPrivate(e.target.checked)}
-              className="cursor-pointer"
-            />
-            <Label htmlFor="isPrivate" className="cursor-pointer font-normal">
-              Private meeting
-            </Label>
-          </div> */}
-
-          {/* Settings */}
-          {/* <div className="border-t pt-4 space-y-2">
-            <Label>Settings</Label>
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              {(Object.entries(settings) as [keyof typeof settings, boolean][]).map(([key, value]) => (
-                <label key={key} className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={value}
-                    onChange={e =>
-                      setSettings(prev => ({ ...prev, [key]: e.target.checked }))
-                    }
-                  />
-                  <span className="capitalize">{key.replace(/([A-Z])/g, ' $1')}</span>
-                </label>
-              ))}
-            </div>
-          </div> */}
-
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex justify-end gap-2 pt-3 border-t border-border">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={loading}>
-              {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Create
+            <Button type="submit" disabled={loading} className="gap-1.5">
+              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+              {meetingType === 'scheduled' ? 'Schedule Meeting' : 'Create Meeting'}
             </Button>
           </div>
         </form>

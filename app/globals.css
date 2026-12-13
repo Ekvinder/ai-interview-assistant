@@ -7,9 +7,10 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-heading: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -18,11 +19,13 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -39,6 +42,11 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -48,83 +56,119 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Light theme tokens (fallback / opt-in) */
 :root {
-  --background: #FEFAE0;
-  --foreground: #283618;
-  --card: #FAEDCD;
-  --card-foreground: #283618;
-  --popover: #FEFAE0;
-  --popover-foreground: #283618;
-  --primary: #BC6C25;
-  --primary-foreground: #FEFAE0;
-  --secondary: #E9EDC9;
-  --secondary-foreground: #283618;
-  --muted: #E9EDC9;
-  --muted-foreground: #606C38;
-  --accent: #DDA15E;
-  --accent-foreground: #283618;
-  --destructive: #D62828;
-  --border: #DDA15E;
-  --input: #DDA15E;
-  --ring: #BC6C25;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --background: #F8FAFC;
+  --foreground: #0F172A;
+  --card: #FFFFFF;
+  --card-foreground: #0F172A;
+  --popover: #FFFFFF;
+  --popover-foreground: #0F172A;
+  --primary: #6366F1;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F1F5F9;
+  --secondary-foreground: #1E293B;
+  --muted: #F1F5F9;
+  --muted-foreground: #64748B;
+  --accent: #EEF2FF;
+  --accent-foreground: #3730A3;
+  --destructive: #EF4444;
+  --border: #E2E8F0;
+  --input: #E2E8F0;
+  --ring: #6366F1;
+  --success: #10B981;
+  --warning: #F59E0B;
+  --info: #38BDF8;
+  --chart-1: #6366F1;
+  --chart-2: #38BDF8;
+  --chart-3: #10B981;
+  --chart-4: #F59E0B;
+  --chart-5: #EC4899;
   --radius: 0.625rem;
-  --sidebar: #FEFAE0;
-  --sidebar-foreground: #283618;
-  --sidebar-primary: #BC6C25;
-  --sidebar-primary-foreground: #FEFAE0;
-  --sidebar-accent: #E9EDC9;
-  --sidebar-accent-foreground: #283618;
-  --sidebar-border: #DDA15E;
-  --sidebar-ring: #BC6C25;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #0F172A;
+  --sidebar-primary: #6366F1;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F1F5F9;
+  --sidebar-accent-foreground: #0F172A;
+  --sidebar-border: #E2E8F0;
+  --sidebar-ring: #6366F1;
 }
 
+/* Primary Dark-First MeetSpace Design System (Deep Navy / Charcoal + Electric Indigo) */
 .dark {
-  --background: #FEFAE0;
-  --foreground: #283618;
-  --card: #FAEDCD;
-  --card-foreground: #283618;
-  --popover: #FEFAE0;
-  --popover-foreground: #283618;
-  --primary: #BC6C25;
-  --primary-foreground: #FEFAE0;
-  --secondary: #E9EDC9;
-  --secondary-foreground: #283618;
-  --muted: #E9EDC9;
-  --muted-foreground: #606C38;
-  --accent: #DDA15E;
-  --accent-foreground: #283618;
-  --destructive: #D62828;
-  --border: #DDA15E;
-  --input: #DDA15E;
-  --ring: #BC6C25;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: #FEFAE0;
-  --sidebar-foreground: #283618;
-  --sidebar-primary: #BC6C25;
-  --sidebar-primary-foreground: #FEFAE0;
-  --sidebar-accent: #E9EDC9;
-  --sidebar-accent-foreground: #283618;
-  --sidebar-border: #DDA15E;
-  --sidebar-ring: #BC6C25;
+  --background: #080A10;
+  --foreground: #F4F6FB;
+  --card: #0F131D;
+  --card-foreground: #F4F6FB;
+  --popover: #131826;
+  --popover-foreground: #F4F6FB;
+  --primary: #7C5CFF;
+  --primary-foreground: #FFFFFF;
+  --secondary: #171C2B;
+  --secondary-foreground: #E2E8F0;
+  --muted: #151A28;
+  --muted-foreground: #8F9BB3;
+  --accent: #1D2336;
+  --accent-foreground: #F4F6FB;
+  --destructive: #EF4444;
+  --border: #1F2638;
+  --input: #232B40;
+  --ring: #8B6FFF;
+  --success: #22C55E;
+  --warning: #F59E0B;
+  --info: #38BDF8;
+  --chart-1: #7C5CFF;
+  --chart-2: #38BDF8;
+  --chart-3: #22C55E;
+  --chart-4: #F59E0B;
+  --chart-5: #A855F7;
+  --sidebar: #0B0E16;
+  --sidebar-foreground: #E2E8F0;
+  --sidebar-primary: #7C5CFF;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #161C2C;
+  --sidebar-accent-foreground: #F4F6FB;
+  --sidebar-border: #1B2133;
+  --sidebar-ring: #8B6FFF;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
-    @apply font-sans;
+    @apply font-sans scroll-smooth;
+  }
+  body {
+    @apply bg-background text-foreground selection:bg-primary/25 selection:text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(143, 155, 179, 0.22);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(143, 155, 179, 0.38);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
